@@ -16,10 +16,12 @@ import '../models/processing_options.dart';
 
 typedef ProgressCallback = void Function(double progress, String status);
 
+/// PdfService contains all core processing logic for Merging, Splitting,
+/// Compressing, and Camera Scanning PDF documents.
 class PdfService {
   final Uuid _uuid = const Uuid();
 
-  /// Gets total page count of a PDF file.
+  /// Reads total page count of a PDF file.
   Future<int> getPageCount(String filePath) async {
     try {
       final file = File(filePath);
@@ -29,7 +31,7 @@ class PdfService {
       sfDoc.dispose();
       return count;
     } catch (e) {
-      // Fallback with pdfx
+      // Fallback parser using pdfx
       final pdfxDoc = await pdfx.PdfDocument.openFile(filePath);
       final count = pdfxDoc.pagesCount;
       await pdfxDoc.close();
@@ -37,17 +39,30 @@ class PdfService {
     }
   }
 
-  /// Get output directory for saved PDFs (works cross-platform on Windows and Android).
+  /// Output save folder (Windows Documents or Android system Documents/PDF_Manager_Files).
   Future<Directory> getOutputDirectory() async {
-    final appDir = await getApplicationDocumentsDirectory();
-    final pdfDir = Directory(p.join(appDir.path, 'PDF_Manager_Files'));
+    Directory baseDir;
+    if (Platform.isAndroid) {
+      final publicDocs = Directory('/storage/emulated/0/Documents');
+      if (await publicDocs.exists()) {
+        baseDir = publicDocs;
+      } else {
+        baseDir = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
+      }
+    } else if (Platform.isWindows) {
+      baseDir = await getApplicationDocumentsDirectory();
+    } else {
+      baseDir = await getApplicationDocumentsDirectory();
+    }
+
+    final pdfDir = Directory(p.join(baseDir.path, 'PDF_Manager_Files'));
     if (!await pdfDir.exists()) {
       await pdfDir.create(recursive: true);
     }
     return pdfDir;
   }
 
-  /// Merges multiple PDF files into one output PDF.
+  /// Merges multiple PDF documents into a single PDF output.
   Future<ProcessedResult> mergePdfs({
     required List<String> inputPaths,
     required ProcessingOptions options,
@@ -81,6 +96,7 @@ class PdfService {
     List<int> resultBytes;
 
     if (!needsRasterization) {
+      // Vector merge preserving original text/paths
       onProgress?.call(0.20, 'Merging vector pages...');
       final outputDoc = sf.PdfDocument();
       if (options.compressionLevel == PdfCompressionLevel.low) {
@@ -111,6 +127,7 @@ class PdfService {
       resultBytes = await outputDoc.save();
       outputDoc.dispose();
     } else {
+      // Raster process for Grayscale or Medium/High Compression
       resultBytes = await _rasterProcessPdfPages(
         sourceFilesWithRanges: inputPaths.map((path) => _SourceWithAllPages(path)).toList(),
         options: options,
@@ -140,7 +157,7 @@ class PdfService {
     );
   }
 
-  /// Splits a PDF file according to ranges or into individual pages.
+  /// Splits a PDF according to requested page ranges or single-page chunks.
   Future<ProcessedResult> splitPdf({
     required String inputPath,
     required List<List<int>> pageGroups,
@@ -241,7 +258,7 @@ class PdfService {
     );
   }
 
-  /// Compresses a PDF file and optional color/grayscale conversion.
+  /// Compresses a PDF file according to compression presets.
   Future<ProcessedResult> compressPdf({
     required String inputPath,
     required ProcessingOptions options,
@@ -303,7 +320,98 @@ class PdfService {
     );
   }
 
-  /// Raster rendering & re-encoding helper for Grayscale and Compression options.
+  /// Creates a multipage PDF document from scanned camera images or photo paths.
+  Future<ProcessedResult> createPdfFromImages({
+    required List<String> imagePaths,
+    required ProcessingOptions options,
+    ProgressCallback? onProgress,
+  }) async {
+    if (imagePaths.isEmpty) {
+      throw Exception('No images provided for PDF creation.');
+    }
+
+    onProgress?.call(0.05, 'Preparing scanned pages...');
+
+    final newPdfDoc = pw.Document();
+    final isGrayscale = options.colorMode == ColorOutputMode.grayscale;
+    final jpegQuality = options.compressionLevel.jpegQuality;
+
+    int totalInputSize = 0;
+
+    for (int i = 0; i < imagePaths.length; i++) {
+      final imgPath = imagePaths[i];
+      final file = File(imgPath);
+      if (!await file.exists()) continue;
+
+      totalInputSize += await file.length();
+      onProgress?.call(
+        0.10 + (i / imagePaths.length) * 0.85,
+        'Processing scanned page ${i + 1} of ${imagePaths.length}${isGrayscale ? " (Black & White)" : ""}...',
+      );
+
+      final bytes = await file.readAsBytes();
+      final decoded = img.decodeImage(bytes);
+
+      if (decoded != null) {
+        img.Image processed = decoded;
+        if (isGrayscale) {
+          processed = img.grayscale(decoded);
+        }
+
+        final encodedJpeg = img.encodeJpg(processed, quality: jpegQuality);
+        final pdfImage = pw.MemoryImage(Uint8List.fromList(encodedJpeg));
+
+        final pageW = decoded.width.toDouble();
+        final pageH = decoded.height.toDouble();
+
+        newPdfDoc.addPage(
+          pw.Page(
+            pageFormat: pdf_lib.PdfPageFormat(pageW, pageH),
+            margin: pw.EdgeInsets.zero,
+            build: (pw.Context context) {
+              return pw.FullPage(
+                ignoreMargins: true,
+                child: pw.Image(pdfImage, fit: pw.BoxFit.fill),
+              );
+            },
+          ),
+        );
+      }
+    }
+
+    onProgress?.call(0.95, 'Generating scanned PDF document...');
+    final resultBytes = await newPdfDoc.save();
+
+    final outputDir = await getOutputDirectory();
+    final fileName = _ensurePdfExtension(
+      options.outputFileName.trim().isEmpty
+          ? 'scanned_doc_${DateTime.now().millisecondsSinceEpoch}.pdf'
+          : options.outputFileName,
+    );
+    final outputPath = p.join(outputDir.path, fileName);
+
+    final outputFile = File(outputPath);
+    await outputFile.writeAsBytes(resultBytes);
+
+    onProgress?.call(1.0, 'Scan export complete!');
+
+    final pdfItem = PdfItem(
+      id: _uuid.v4(),
+      filePath: outputPath,
+      fileName: fileName,
+      fileSizeBytes: resultBytes.length,
+      pageCount: imagePaths.length,
+    );
+
+    return ProcessedResult(
+      outputFiles: [pdfItem],
+      totalOriginalSizeBytes: totalInputSize,
+      totalProcessedSizeBytes: resultBytes.length,
+      message: 'Successfully generated $fileName with ${imagePaths.length} scanned page(s)',
+    );
+  }
+
+  /// Helper for rendering PDF pages to JPEG images for Black & White mode and raster compression.
   Future<List<int>> _rasterProcessPdfPages({
     required List<_SourceSpec> sourceFilesWithRanges,
     required ProcessingOptions options,

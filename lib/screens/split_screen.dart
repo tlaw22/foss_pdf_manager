@@ -1,11 +1,14 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/pdf_item.dart';
 import '../models/processing_options.dart';
 import '../services/pdf_service.dart';
+import '../services/settings_service.dart';
+import '../stylekit.dart';
 import '../widgets/options_card.dart';
 import '../widgets/pdf_tile.dart';
 
@@ -42,11 +45,24 @@ class _SplitScreenState extends State<SplitScreen> {
   );
 
   bool _isProcessing = false;
-  double _progress = 0.0;
-  String _statusText = '';
   ProcessedResult? _lastResult;
 
   final Uuid _uuid = const Uuid();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedOptions();
+  }
+
+  Future<void> _loadSavedOptions() async {
+    final opts = await SettingsService().loadProcessingOptions();
+    if (mounted) {
+      setState(() {
+        _options = opts.copyWith(outputFileName: '');
+      });
+    }
+  }
 
   Future<void> _pickFile() async {
     try {
@@ -152,10 +168,66 @@ class _SplitScreenState extends State<SplitScreen> {
 
     setState(() {
       _isProcessing = true;
-      _progress = 0.0;
-      _statusText = 'Preparing split...';
       _lastResult = null;
     });
+
+    double currentProgress = 0.05;
+    String currentStatus = 'Preparing split...';
+    void Function(void Function())? updateDialogState;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            updateDialogState = setDialogState;
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              contentPadding: const EdgeInsets.all(24),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 54,
+                    height: 54,
+                    decoration: StyleKit.iconCircleDecoration,
+                    child: const Center(
+                      child: FaIcon(FontAwesomeIcons.scissors, color: StyleKit.primaryRed, size: 22),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Splitting PDF...',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  LinearProgressIndicator(
+                    value: currentProgress > 0 ? currentProgress : null,
+                    color: StyleKit.primaryRed,
+                    backgroundColor: StyleKit.primaryRedLight,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    currentStatus,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
 
     try {
       final result = await widget.pdfService.splitPdf(
@@ -163,16 +235,14 @@ class _SplitScreenState extends State<SplitScreen> {
         pageGroups: pageGroups,
         options: _options,
         onProgress: (progress, status) {
-          if (mounted) {
-            setState(() {
-              _progress = progress;
-              _statusText = status;
-            });
-          }
+          currentProgress = progress;
+          currentStatus = status;
+          updateDialogState?.call(() {});
         },
       );
 
       if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
         setState(() {
           _isProcessing = false;
           _lastResult = result;
@@ -187,19 +257,20 @@ class _SplitScreenState extends State<SplitScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(result.message),
-            backgroundColor: Colors.green.shade700,
+            backgroundColor: StyleKit.primaryRed,
           ),
         );
       }
     } catch (e) {
       if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
         setState(() {
           _isProcessing = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to split PDF: $e'),
-            backgroundColor: Colors.red.shade700,
+            backgroundColor: Colors.black,
           ),
         );
       }
@@ -209,24 +280,30 @@ class _SplitScreenState extends State<SplitScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header banner
+          // Header Card
           Card(
-            color: theme.colorScheme.secondaryContainer,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             child: Padding(
-              padding: const EdgeInsets.all(16.0),
+              padding: const EdgeInsets.all(20.0),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.call_split_rounded,
-                    size: 36,
-                    color: theme.colorScheme.onSecondaryContainer,
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: StyleKit.iconCircleDecoration,
+                    child: const Center(
+                      child: FaIcon(
+                        FontAwesomeIcons.scissors,
+                        size: 22,
+                        color: StyleKit.primaryRed,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -235,16 +312,16 @@ class _SplitScreenState extends State<SplitScreen> {
                       children: [
                         Text(
                           'Split PDF File',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.onSecondaryContainer,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 20,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           'Extract specific pages or split document into multiple smaller PDF files.',
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSecondaryContainer.withValues(alpha: 0.8),
+                            color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                           ),
                         ),
                       ],
@@ -255,36 +332,42 @@ class _SplitScreenState extends State<SplitScreen> {
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
 
-          // Pick PDF section
+          // File picker dropzone / card
           if (_selectedFile == null)
             InkWell(
               onTap: _pickFile,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(20),
               child: Container(
                 height: 160,
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: theme.colorScheme.outline.withValues(alpha: 0.5),
-                    width: 2,
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                ),
+                decoration: StyleKit.dropzoneDecoration(),
                 child: Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.picture_as_pdf_rounded, size: 48, color: theme.colorScheme.secondary),
-                      const SizedBox(height: 8),
+                      Container(
+                        width: 50,
+                        height: 50,
+                        decoration: StyleKit.iconCircleDecoration,
+                        child: const Center(
+                          child: FaIcon(FontAwesomeIcons.filePdf, size: 22, color: StyleKit.primaryRed),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       Text(
                         'Select PDF file to split',
-                        style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.secondary),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: StyleKit.primaryRed,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         'Tap to choose a document from device',
-                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: const Color(0xFF666666),
+                        ),
                       ),
                     ],
                   ),
@@ -297,12 +380,15 @@ class _SplitScreenState extends State<SplitScreen> {
               children: [
                 Text(
                   'Selected PDF',
-                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 17,
+                  ),
                 ),
                 TextButton.icon(
                   onPressed: _pickFile,
-                  icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                  label: const Text('Change File'),
+                  icon: const FaIcon(FontAwesomeIcons.arrowRotateRight, size: 14, color: StyleKit.primaryRed),
+                  label: const Text('Change File', style: TextStyle(color: StyleKit.primaryRed, fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
@@ -311,19 +397,22 @@ class _SplitScreenState extends State<SplitScreen> {
               pdfItem: _selectedFile!,
               index: 0,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
 
-            // Split mode options
+            // Splitting Method Options
             Card(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               child: Padding(
-                padding: const EdgeInsets.all(16.0),
+                padding: const EdgeInsets.all(18.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Splitting Method',
-                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                      'SPLITTING METHOD',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                      ),
                     ),
                     const SizedBox(height: 12),
                     Column(
@@ -332,37 +421,38 @@ class _SplitScreenState extends State<SplitScreen> {
                           mode: SplitMode.individualPages,
                           title: 'Split into single pages',
                           subtitle: 'Create a separate 1-page PDF for each page',
-                          icon: Icons.pages_outlined,
+                          icon: FontAwesomeIcons.copy,
                         ),
                         const SizedBox(height: 8),
                         _buildSplitOptionCard(
                           mode: SplitMode.everyNPages,
                           title: 'Split into chunks',
                           subtitle: 'Group pages into fixed page sizes',
-                          icon: Icons.grid_view_rounded,
+                          icon: FontAwesomeIcons.layerGroup,
                         ),
                         const SizedBox(height: 8),
                         _buildSplitOptionCard(
                           mode: SplitMode.customRange,
                           title: 'Extract custom page ranges',
                           subtitle: 'Specify custom pages like "1-3, 5, 8-10"',
-                          icon: Icons.tune_rounded,
+                          icon: FontAwesomeIcons.sliders,
                         ),
                       ],
                     ),
 
                     if (_splitMode == SplitMode.everyNPages) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       Row(
                         children: [
-                          Text('Pages per file: ', style: theme.textTheme.bodyMedium),
-                          const SizedBox(width: 8),
+                          Text('Pages per file: ', style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold)),
+                          const SizedBox(width: 12),
                           DropdownButton<int>(
                             value: _chunkSize,
+                            borderRadius: BorderRadius.circular(16),
                             items: [1, 2, 3, 5, 10, 20].map((count) {
                               return DropdownMenuItem(
                                 value: count,
-                                child: Text('$count pages'),
+                                child: Text('$count pages', style: const TextStyle(fontWeight: FontWeight.bold)),
                               );
                             }).toList(),
                             onChanged: (val) {
@@ -374,14 +464,15 @@ class _SplitScreenState extends State<SplitScreen> {
                     ],
 
                     if (_splitMode == SplitMode.customRange) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       TextFormField(
                         initialValue: _rangeText,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
                         decoration: InputDecoration(
                           labelText: 'Page Range Syntax',
                           hintText: 'e.g. 1-3, 5, 7-10',
                           helperText: 'Available pages: 1 to $_totalPages',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
                         ),
                         onChanged: (val) {
                           setState(() => _rangeText = val);
@@ -389,12 +480,16 @@ class _SplitScreenState extends State<SplitScreen> {
                       ),
                     ],
 
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
                     Text(
-                      'Page Selection Grid ($_totalPages pages)',
-                      style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+                      'PAGE SELECTION GRID ($_totalPages PAGES)',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                      ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -402,8 +497,18 @@ class _SplitScreenState extends State<SplitScreen> {
                         final pageNum = index + 1;
                         final isSelected = _selectedPageNumbers.contains(pageNum);
                         return FilterChip(
-                          label: Text('P $pageNum'),
+                          label: Text(
+                            'P $pageNum',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: isSelected ? Colors.white : (isDark ? StyleKit.primaryRed : StyleKit.primaryRed),
+                            ),
+                          ),
                           selected: isSelected,
+                          selectedColor: StyleKit.primaryRed,
+                          backgroundColor: isDark ? const Color(0xFF2C2C2C) : StyleKit.primaryRedLight,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                          side: BorderSide.none,
                           onSelected: (selected) {
                             setState(() {
                               if (selected) {
@@ -421,7 +526,7 @@ class _SplitScreenState extends State<SplitScreen> {
               ),
             ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
 
             // Options Card
             OptionsCard(
@@ -430,73 +535,53 @@ class _SplitScreenState extends State<SplitScreen> {
             ),
           ],
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
 
-          // Progress indicator
-          if (_isProcessing) ...[
-            Card(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  children: [
-                    LinearProgressIndicator(value: _progress > 0 ? _progress : null),
-                    const SizedBox(height: 12),
-                    Text(
-                      _statusText,
-                      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
-
-          // Split Results summary
+          // Split Results Summary
           if (_lastResult != null && _lastResult!.outputFiles.isNotEmpty) ...[
             Card(
-              color: Colors.green.shade50,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: Colors.green.shade300),
-              ),
+              color: StyleKit.primaryRedLight,
+              shape: StyleKit.activeCardShape,
               child: Padding(
-                padding: const EdgeInsets.all(16.0),
+                padding: const EdgeInsets.all(20.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.check_circle_rounded, color: Colors.green),
-                        const SizedBox(width: 8),
+                        const FaIcon(FontAwesomeIcons.circleCheck, color: StyleKit.primaryRed, size: 20),
+                        const SizedBox(width: 10),
                         Text(
                           'Split Finished (${_lastResult!.outputFiles.length} file(s))',
                           style: theme.textTheme.titleMedium?.copyWith(
-                            color: Colors.green.shade900,
-                            fontWeight: FontWeight.bold,
+                            color: StyleKit.primaryRed,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     ..._lastResult!.outputFiles.map((fileItem) {
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8.0),
                         child: Row(
                           children: [
-                            const Icon(Icons.picture_as_pdf, size: 20, color: Colors.green),
+                            const FaIcon(FontAwesomeIcons.filePdf, size: 16, color: StyleKit.primaryRed),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 fileItem.fileName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF1E1E1E), // Dark text on light container
+                                ),
                               ),
                             ),
                             TextButton(
                               onPressed: () => OpenFilex.open(fileItem.filePath),
-                              child: const Text('Open'),
+                              child: const Text('Open', style: TextStyle(color: StyleKit.primaryRed, fontWeight: FontWeight.bold)),
                             ),
                           ],
                         ),
@@ -506,18 +591,13 @@ class _SplitScreenState extends State<SplitScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
           ],
 
-          // Split Action button
-          FilledButton.icon(
+          // Action Button
+          FilledButton(
             onPressed: (_selectedFile != null && !_isProcessing) ? _processSplit : null,
-            icon: const Icon(Icons.call_split_rounded),
-            label: Text(_isProcessing ? 'Splitting...' : 'Split PDF'),
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
+            child: Text(_isProcessing ? 'Splitting...' : 'Split PDF'),
           ),
         ],
       ),
@@ -528,39 +608,53 @@ class _SplitScreenState extends State<SplitScreen> {
     required SplitMode mode,
     required String title,
     required String subtitle,
-    required IconData icon,
+    required dynamic icon,
   }) {
     final isSelected = _splitMode == mode;
     final theme = Theme.of(context);
-    return Card(
-      elevation: isSelected ? 2 : 0,
-      color: isSelected ? theme.colorScheme.primaryContainer.withValues(alpha: 0.5) : theme.colorScheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: isSelected ? theme.colorScheme.primary : theme.colorScheme.outline.withValues(alpha: 0.3),
+    final isDark = theme.brightness == Brightness.dark;
+
+    final cardBg = isSelected
+        ? StyleKit.primaryRedLight
+        : (isDark ? StyleKit.darkSurface : Colors.white);
+
+    final titleColor = isSelected
+        ? const Color(0xFF1E1E1E) // Dark text on light red container
+        : theme.colorScheme.onSurface;
+
+    final subtitleColor = isSelected
+        ? const Color(0xFF555555)
+        : theme.colorScheme.onSurface.withValues(alpha: 0.6);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isSelected ? StyleKit.primaryRed : (isDark ? const Color(0xFF2D2D2D) : StyleKit.lightBorderColor),
           width: isSelected ? 2 : 1,
         ),
       ),
       child: InkWell(
         onTap: () => setState(() => _splitMode = mode),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              Icon(
-                isSelected ? Icons.radio_button_checked : Icons.radio_button_off,
-                color: isSelected ? theme.colorScheme.primary : theme.colorScheme.outline,
+              FaIcon(
+                isSelected ? FontAwesomeIcons.circleDot : FontAwesomeIcons.circle,
+                color: isSelected ? StyleKit.primaryRed : theme.colorScheme.outline,
+                size: 18,
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold)),
+                    Text(title, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w800, color: titleColor)),
                     const SizedBox(height: 2),
-                    Text(subtitle, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline)),
+                    Text(subtitle, style: theme.textTheme.bodySmall?.copyWith(color: subtitleColor)),
                   ],
                 ),
               ),

@@ -1,11 +1,15 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../models/pdf_item.dart';
 import '../services/pdf_service.dart';
+import '../stylekit.dart';
+import 'about_screen.dart';
 import 'compress_screen.dart';
 import 'history_screen.dart';
 import 'merge_screen.dart';
+import 'scan_screen.dart';
 import 'split_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -106,6 +110,11 @@ class _HomeScreenState extends State<HomeScreen> {
         onRefresh: _loadHistory,
         onDeleteItem: _removeHistoryItem,
       ),
+      ScanScreen(
+        pdfService: _pdfService,
+        onFileGenerated: _addGeneratedFile,
+      ),
+      const AboutScreen(),
     ];
 
     return Scaffold(
@@ -113,15 +122,25 @@ class _HomeScreenState extends State<HomeScreen> {
         centerTitle: false,
         title: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                Icons.picture_as_pdf_rounded,
-                color: theme.colorScheme.onPrimaryContainer,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.asset(
+                'lib/assets/pdfmanager.png',
+                width: 34,
+                height: 34,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: const BoxDecoration(
+                    color: StyleKit.primaryRed,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const FaIcon(
+                    FontAwesomeIcons.filePdf,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -132,33 +151,46 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text(
                   'FOSS PDF Manager',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
                   ),
                 ),
-                Text(
-                  'Merge • Split • Compress • B&W',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.outline,
-                    fontSize: 11,
-                  ),
+                Row(
+                  children: [
+                    StyleKit.redAccentLine,
+                    const SizedBox(width: 6),
+                    Text(
+                      'Merge • Split • Compress • Scan',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ],
         ),
         actions: [
-          IconButton(
-            icon: Icon(
-              widget.themeMode == ThemeMode.dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+          Container(
+            margin: const EdgeInsets.only(right: 12),
+            decoration: StyleKit.softGreyCircleDecoration,
+            child: IconButton(
+              icon: FaIcon(
+                widget.themeMode == ThemeMode.dark ? FontAwesomeIcons.sun : FontAwesomeIcons.moon,
+                color: StyleKit.primaryRed,
+                size: 16,
+              ),
+              tooltip: 'Toggle Theme',
+              onPressed: () {
+                widget.onThemeModeChanged(
+                  widget.themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark,
+                );
+              },
             ),
-            tooltip: 'Toggle Theme',
-            onPressed: () {
-              widget.onThemeModeChanged(
-                widget.themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark,
-              );
-            },
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: isDesktopOrWide
@@ -172,26 +204,41 @@ class _HomeScreenState extends State<HomeScreen> {
                     });
                   },
                   labelType: NavigationRailLabelType.all,
+                  indicatorColor: StyleKit.primaryRedLight,
+                  selectedIconTheme: const IconThemeData(color: StyleKit.primaryRed),
+                  unselectedIconTheme: const IconThemeData(color: Color(0xFF757575)),
+                  selectedLabelTextStyle: const TextStyle(color: StyleKit.primaryRed, fontWeight: FontWeight.bold),
+                  unselectedLabelTextStyle: const TextStyle(color: Color(0xFF757575)),
                   destinations: const [
                     NavigationRailDestination(
-                      icon: Icon(Icons.merge_type_rounded),
-                      selectedIcon: Icon(Icons.merge_type_rounded),
+                      icon: FaIcon(FontAwesomeIcons.objectGroup, size: 18),
+                      selectedIcon: FaIcon(FontAwesomeIcons.objectGroup, size: 18),
                       label: Text('Merge'),
                     ),
                     NavigationRailDestination(
-                      icon: Icon(Icons.call_split_rounded),
-                      selectedIcon: Icon(Icons.call_split_rounded),
+                      icon: FaIcon(FontAwesomeIcons.scissors, size: 18),
+                      selectedIcon: FaIcon(FontAwesomeIcons.scissors, size: 18),
                       label: Text('Split'),
                     ),
                     NavigationRailDestination(
-                      icon: Icon(Icons.compress_rounded),
-                      selectedIcon: Icon(Icons.compress_rounded),
+                      icon: FaIcon(FontAwesomeIcons.fileZipper, size: 18),
+                      selectedIcon: FaIcon(FontAwesomeIcons.fileZipper, size: 18),
                       label: Text('Compress'),
                     ),
                     NavigationRailDestination(
-                      icon: Icon(Icons.folder_outlined),
-                      selectedIcon: Icon(Icons.folder_rounded),
+                      icon: FaIcon(FontAwesomeIcons.folderOpen, size: 18),
+                      selectedIcon: FaIcon(FontAwesomeIcons.folderOpen, size: 18),
                       label: Text('Files'),
+                    ),
+                    NavigationRailDestination(
+                      icon: FaIcon(FontAwesomeIcons.camera, size: 18),
+                      selectedIcon: FaIcon(FontAwesomeIcons.camera, size: 18),
+                      label: Text('Scan'),
+                    ),
+                    NavigationRailDestination(
+                      icon: FaIcon(FontAwesomeIcons.circleInfo, size: 18),
+                      selectedIcon: FaIcon(FontAwesomeIcons.circleInfo, size: 18),
+                      label: Text('About'),
                     ),
                   ],
                 ),
@@ -211,21 +258,28 @@ class _HomeScreenState extends State<HomeScreen> {
               },
               destinations: const [
                 NavigationDestination(
-                  icon: Icon(Icons.merge_type_rounded),
+                  icon: FaIcon(FontAwesomeIcons.objectGroup, size: 18),
                   label: 'Merge',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.call_split_rounded),
+                  icon: FaIcon(FontAwesomeIcons.scissors, size: 18),
                   label: 'Split',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.compress_rounded),
+                  icon: FaIcon(FontAwesomeIcons.fileZipper, size: 18),
                   label: 'Compress',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.folder_outlined),
-                  selectedIcon: Icon(Icons.folder_rounded),
+                  icon: FaIcon(FontAwesomeIcons.folderOpen, size: 18),
                   label: 'Files',
+                ),
+                NavigationDestination(
+                  icon: FaIcon(FontAwesomeIcons.camera, size: 18),
+                  label: 'Scan',
+                ),
+                NavigationDestination(
+                  icon: FaIcon(FontAwesomeIcons.circleInfo, size: 18),
+                  label: 'About',
                 ),
               ],
             ),

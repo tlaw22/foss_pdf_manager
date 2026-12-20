@@ -1,8 +1,10 @@
+/// Color output choices for PDF operations
 enum ColorOutputMode {
   color,
   grayscale,
 }
 
+/// Compression preset levels
 enum PdfCompressionLevel {
   none,
   low,
@@ -23,9 +25,9 @@ extension ColorOutputModeExtension on ColorOutputMode {
   String get description {
     switch (this) {
       case ColorOutputMode.color:
-        return 'Preserves original document colors';
+        return 'Preserves original document colors and vector quality';
       case ColorOutputMode.grayscale:
-        return 'Converts pages into black and white / grayscale';
+        return 'Converts pages into clear black & white / grayscale images';
     }
   }
 }
@@ -47,11 +49,11 @@ extension PdfCompressionLevelExtension on PdfCompressionLevel {
   String get description {
     switch (this) {
       case PdfCompressionLevel.none:
-        return 'Preserve exact vector quality and fonts without re-encoding';
+        return 'Preserve exact vector text and fonts without re-encoding';
       case PdfCompressionLevel.low:
-        return 'Slight optimization of streams and assets';
+        return 'Slight optimization of PDF object streams';
       case PdfCompressionLevel.medium:
-        return 'Moderate compression (~150 DPI, 75% quality)';
+        return 'Moderate compression (~150 DPI, 70% quality)';
       case PdfCompressionLevel.high:
         return 'Maximum compression (~100 DPI, 50% quality)';
     }
@@ -84,6 +86,7 @@ extension PdfCompressionLevelExtension on PdfCompressionLevel {
   }
 }
 
+/// Immutable configuration settings passed to PDF processing tasks
 class ProcessingOptions {
   final ColorOutputMode colorMode;
   final PdfCompressionLevel compressionLevel;

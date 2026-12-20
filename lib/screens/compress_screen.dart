@@ -1,11 +1,14 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/pdf_item.dart';
 import '../models/processing_options.dart';
 import '../services/pdf_service.dart';
+import '../services/settings_service.dart';
+import '../stylekit.dart';
 import '../widgets/options_card.dart';
 import '../widgets/pdf_tile.dart';
 
@@ -31,11 +34,24 @@ class _CompressScreenState extends State<CompressScreen> {
   );
 
   bool _isProcessing = false;
-  double _progress = 0.0;
-  String _statusText = '';
   ProcessedResult? _lastResult;
 
   final Uuid _uuid = const Uuid();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedOptions();
+  }
+
+  Future<void> _loadSavedOptions() async {
+    final opts = await SettingsService().loadProcessingOptions();
+    if (mounted) {
+      setState(() {
+        _options = opts.copyWith(outputFileName: '');
+      });
+    }
+  }
 
   Future<void> _pickFile() async {
     try {
@@ -73,26 +89,80 @@ class _CompressScreenState extends State<CompressScreen> {
 
     setState(() {
       _isProcessing = true;
-      _progress = 0.0;
-      _statusText = 'Starting PDF compression...';
       _lastResult = null;
     });
+
+    double currentProgress = 0.1;
+    String currentStatus = 'Analyzing PDF document...';
+    void Function(void Function())? updateDialogState;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        final theme = Theme.of(dialogContext);
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            updateDialogState = setDialogState;
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              contentPadding: const EdgeInsets.all(24),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 54,
+                    height: 54,
+                    decoration: StyleKit.iconCircleDecoration,
+                    child: const Center(
+                      child: FaIcon(FontAwesomeIcons.fileZipper, color: StyleKit.primaryRed, size: 22),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Compressing PDF...',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  LinearProgressIndicator(
+                    value: currentProgress > 0 ? currentProgress : null,
+                    color: StyleKit.primaryRed,
+                    backgroundColor: StyleKit.primaryRedLight,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    currentStatus,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
 
     try {
       final result = await widget.pdfService.compressPdf(
         inputPath: _selectedFile!.filePath,
         options: _options,
         onProgress: (progress, status) {
-          if (mounted) {
-            setState(() {
-              _progress = progress;
-              _statusText = status;
-            });
-          }
+          currentProgress = progress;
+          currentStatus = status;
+          updateDialogState?.call(() {});
         },
       );
 
       if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
         setState(() {
           _isProcessing = false;
           _lastResult = result;
@@ -105,19 +175,20 @@ class _CompressScreenState extends State<CompressScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(result.message),
-            backgroundColor: Colors.green.shade700,
+            backgroundColor: StyleKit.primaryRed,
           ),
         );
       }
     } catch (e) {
       if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
         setState(() {
           _isProcessing = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to compress PDF: $e'),
-            backgroundColor: Colors.red.shade700,
+            backgroundColor: Colors.black,
           ),
         );
       }
@@ -133,18 +204,23 @@ class _CompressScreenState extends State<CompressScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header banner
+          // Header Card
           Card(
-            color: theme.colorScheme.tertiaryContainer,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             child: Padding(
-              padding: const EdgeInsets.all(16.0),
+              padding: const EdgeInsets.all(20.0),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.compress_rounded,
-                    size: 36,
-                    color: theme.colorScheme.onTertiaryContainer,
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: StyleKit.iconCircleDecoration,
+                    child: const Center(
+                      child: FaIcon(
+                        FontAwesomeIcons.fileZipper,
+                        size: 22,
+                        color: StyleKit.primaryRed,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -153,16 +229,16 @@ class _CompressScreenState extends State<CompressScreen> {
                       children: [
                         Text(
                           'Compress PDF File',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.onTertiaryContainer,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 20,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           'Reduce PDF file size for easy sharing. Convert to black & white for extra savings.',
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onTertiaryContainer.withValues(alpha: 0.8),
+                            color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                           ),
                         ),
                       ],
@@ -173,36 +249,42 @@ class _CompressScreenState extends State<CompressScreen> {
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
 
-          // File selection button/card
+          // File Pick Section
           if (_selectedFile == null)
             InkWell(
               onTap: _pickFile,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(20),
               child: Container(
                 height: 160,
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: theme.colorScheme.outline.withValues(alpha: 0.5),
-                    width: 2,
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                ),
+                decoration: StyleKit.dropzoneDecoration(),
                 child: Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.folder_zip_rounded, size: 48, color: theme.colorScheme.tertiary),
-                      const SizedBox(height: 8),
+                      Container(
+                        width: 50,
+                        height: 50,
+                        decoration: StyleKit.iconCircleDecoration,
+                        child: const Center(
+                          child: FaIcon(FontAwesomeIcons.folderOpen, size: 22, color: StyleKit.primaryRed),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       Text(
                         'Select PDF to compress',
-                        style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.tertiary),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: StyleKit.primaryRed,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         'Tap to pick a PDF document',
-                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: const Color(0xFF666666),
+                        ),
                       ),
                     ],
                   ),
@@ -215,12 +297,15 @@ class _CompressScreenState extends State<CompressScreen> {
               children: [
                 Text(
                   'Selected PDF',
-                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 17,
+                  ),
                 ),
                 TextButton.icon(
                   onPressed: _pickFile,
-                  icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                  label: const Text('Change File'),
+                  icon: const FaIcon(FontAwesomeIcons.arrowRotateRight, size: 14, color: StyleKit.primaryRed),
+                  label: const Text('Change File', style: TextStyle(color: StyleKit.primaryRed, fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
@@ -230,7 +315,7 @@ class _CompressScreenState extends State<CompressScreen> {
               index: 0,
             ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
 
             // Options Card
             OptionsCard(
@@ -239,88 +324,65 @@ class _CompressScreenState extends State<CompressScreen> {
             ),
           ],
 
-          const SizedBox(height: 16),
-
-          // Processing progress indicator
-          if (_isProcessing) ...[
-            Card(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  children: [
-                    LinearProgressIndicator(value: _progress > 0 ? _progress : null),
-                    const SizedBox(height: 12),
-                    Text(
-                      _statusText,
-                      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
+          const SizedBox(height: 20),
 
           // Compression size comparison summary
           if (_lastResult != null && _lastResult!.outputFiles.isNotEmpty) ...[
             Card(
-              color: Colors.green.shade50,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: Colors.green.shade300),
-              ),
+              color: StyleKit.primaryRedLight,
+              shape: StyleKit.activeCardShape,
               child: Padding(
-                padding: const EdgeInsets.all(16.0),
+                padding: const EdgeInsets.all(20.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.check_circle_rounded, color: Colors.green),
-                        const SizedBox(width: 8),
+                        const FaIcon(FontAwesomeIcons.circleCheck, color: StyleKit.primaryRed, size: 20),
+                        const SizedBox(width: 10),
                         Text(
                           'Compression Complete!',
                           style: theme.textTheme.titleMedium?.copyWith(
-                            color: Colors.green.shade900,
-                            fontWeight: FontWeight.bold,
+                            color: StyleKit.primaryRed,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
                         Column(
                           children: [
-                            Text(
+                            const Text(
                               'Original',
-                              style: theme.textTheme.bodySmall?.copyWith(color: Colors.grey.shade700),
+                              style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF555555)),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               _lastResult!.formattedOriginalSize,
                               style: theme.textTheme.titleMedium?.copyWith(
                                 decoration: TextDecoration.lineThrough,
-                                color: Colors.grey.shade800,
+                                color: const Color(0xFF333333),
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
                           ],
                         ),
-                        const Icon(Icons.arrow_forward_rounded, color: Colors.green),
+                        const FaIcon(FontAwesomeIcons.arrowRight, color: StyleKit.primaryRed, size: 18),
                         Column(
                           children: [
-                            Text(
+                            const Text(
                               'Compressed',
-                              style: theme.textTheme.bodySmall?.copyWith(color: Colors.green.shade800),
+                              style: TextStyle(fontWeight: FontWeight.bold, color: StyleKit.primaryRed),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               _lastResult!.formattedProcessedSize,
                               style: theme.textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: Colors.green.shade900,
+                                fontWeight: FontWeight.w800,
+                                color: StyleKit.primaryRed,
                               ),
                             ),
                           ],
@@ -328,53 +390,45 @@ class _CompressScreenState extends State<CompressScreen> {
                       ],
                     ),
                     if (_lastResult!.sizeReductionPercentage > 0) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       Center(
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                           decoration: BoxDecoration(
-                            color: Colors.green.shade700,
+                            color: StyleKit.primaryRed,
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
                             'Saved ${_lastResult!.sizeReductionPercentage.toStringAsFixed(1)}% of file size!',
                             style: const TextStyle(
                               color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
                             ),
                           ),
                         ),
                       ),
                     ],
                     const SizedBox(height: 16),
-                    Center(
-                      child: ElevatedButton.icon(
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
                         onPressed: () => OpenFilex.open(_lastResult!.outputFiles.first.filePath),
-                        icon: const Icon(Icons.open_in_new_rounded),
+                        icon: const FaIcon(FontAwesomeIcons.upRightFromSquare, size: 14),
                         label: const Text('Open Compressed PDF'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.green.shade700,
-                          foregroundColor: Colors.white,
-                        ),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
           ],
 
           // Compress Action Button
-          FilledButton.icon(
+          FilledButton(
             onPressed: (_selectedFile != null && !_isProcessing) ? _processCompress : null,
-            icon: const Icon(Icons.compress_rounded),
-            label: Text(_isProcessing ? 'Compressing...' : 'Compress PDF'),
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
+            child: Text(_isProcessing ? 'Compressing...' : 'Compress PDF'),
           ),
         ],
       ),

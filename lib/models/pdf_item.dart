@@ -1,5 +1,6 @@
 import 'dart:io';
 
+/// Represents a PDF file item with its metadata (path, name, size, page count, and creation date).
 class PdfItem {
   final String id;
   final String filePath;
@@ -17,6 +18,7 @@ class PdfItem {
     DateTime? dateAdded,
   }) : dateAdded = dateAdded ?? DateTime.now();
 
+  /// Formats byte size into readable string (B, KB, MB)
   String get formattedSize {
     if (fileSizeBytes < 1024) {
       return '$fileSizeBytes B';
@@ -27,8 +29,10 @@ class PdfItem {
     }
   }
 
+  /// File instance reference
   File get file => File(filePath);
 
+  /// Checks if file currently exists on disk
   bool get exists => File(filePath).existsSync();
 
   Map<String, dynamic> toJson() => {
@@ -50,6 +54,7 @@ class PdfItem {
       );
 }
 
+/// Represents the output result of a PDF operation (merge, split, compress, or scan)
 class ProcessedResult {
   final List<PdfItem> outputFiles;
   final int totalOriginalSizeBytes;
@@ -63,6 +68,7 @@ class ProcessedResult {
     required this.message,
   });
 
+  /// Calculates percentage size saved
   double get sizeReductionPercentage {
     if (totalOriginalSizeBytes <= 0) return 0.0;
     final diff = totalOriginalSizeBytes - totalProcessedSizeBytes;

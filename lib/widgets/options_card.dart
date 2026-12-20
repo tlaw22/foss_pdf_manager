@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../models/processing_options.dart';
+import '../services/settings_service.dart';
+import '../stylekit.dart';
 
 class OptionsCard extends StatelessWidget {
   final ProcessingOptions options;
@@ -14,113 +17,161 @@ class OptionsCard extends StatelessWidget {
     this.showOutputNameField = true,
   });
 
+  void _updateOptions(ProcessingOptions newOptions) {
+    onOptionsChanged(newOptions);
+    SettingsService().saveProcessingOptions(newOptions);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
     return Card(
-      elevation: 2,
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(18.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(Icons.tune_rounded, color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  'Output Settings',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: StyleKit.iconCircleDecoration,
+                  child: const Center(
+                    child: FaIcon(FontAwesomeIcons.sliders, color: StyleKit.primaryRed, size: 16),
                   ),
+                ),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Output Settings',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 17,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    StyleKit.redAccentLine,
+                  ],
                 ),
               ],
             ),
-            const Divider(height: 24),
+            const SizedBox(height: 20),
 
             // Color / Black & White Mode Toggle
             Text(
-              'Color Mode',
-              style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+              'COLOR MODE',
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.8,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             SegmentedButton<ColorOutputMode>(
+              style: SegmentedButton.styleFrom(
+                selectedBackgroundColor: StyleKit.primaryRed,
+                selectedForegroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              ),
               segments: const [
                 ButtonSegment<ColorOutputMode>(
                   value: ColorOutputMode.color,
-                  label: Text('Color'),
-                  icon: Icon(Icons.palette_outlined),
+                  label: Text('Full Color', style: TextStyle(fontWeight: FontWeight.bold)),
+                  icon: FaIcon(FontAwesomeIcons.palette, size: 14),
                 ),
                 ButtonSegment<ColorOutputMode>(
                   value: ColorOutputMode.grayscale,
-                  label: Text('Black & White'),
-                  icon: Icon(Icons.monochrome_photos_outlined),
+                  label: Text('Black & White', style: TextStyle(fontWeight: FontWeight.bold)),
+                  icon: FaIcon(FontAwesomeIcons.circleHalfStroke, size: 14),
                 ),
               ],
               selected: {options.colorMode},
               onSelectionChanged: (Set<ColorOutputMode> newSelection) {
-                onOptionsChanged(
+                _updateOptions(
                   options.copyWith(colorMode: newSelection.first),
                 );
               },
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Text(
               options.colorMode.description,
-              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+              ),
             ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
 
             // Compression Level Dropdown
             Text(
-              'Compression Level',
-              style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+              'COMPRESSION LEVEL',
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.8,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             DropdownButtonFormField<PdfCompressionLevel>(
               initialValue: options.compressionLevel,
               decoration: InputDecoration(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  borderSide: const BorderSide(color: StyleKit.lightBorderColor),
+                ),
               ),
               items: PdfCompressionLevel.values.map((level) {
                 return DropdownMenuItem<PdfCompressionLevel>(
                   value: level,
-                  child: Text(level.label),
+                  child: Text(
+                    level.label,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                 );
               }).toList(),
               onChanged: (PdfCompressionLevel? newLevel) {
                 if (newLevel != null) {
-                  onOptionsChanged(options.copyWith(compressionLevel: newLevel));
+                  _updateOptions(options.copyWith(compressionLevel: newLevel));
                 }
               },
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Text(
               options.compressionLevel.description,
-              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+              ),
             ),
 
             if (showOutputNameField) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
               Text(
-                'Output File Name',
-                style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+                'OUTPUT FILE NAME',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               TextFormField(
                 initialValue: options.outputFileName,
+                style: const TextStyle(fontWeight: FontWeight.w600),
                 decoration: InputDecoration(
                   hintText: 'output.pdf',
-                  prefixIcon: const Icon(Icons.description_outlined),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  prefixIcon: const Padding(
+                    padding: EdgeInsets.all(12.0),
+                    child: FaIcon(FontAwesomeIcons.fileLines, color: StyleKit.primaryRed, size: 18),
+                  ),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
                 ),
                 onChanged: (value) {
-                  onOptionsChanged(options.copyWith(outputFileName: value));
+                  _updateOptions(options.copyWith(outputFileName: value));
                 },
               ),
             ],
